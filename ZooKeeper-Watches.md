@@ -46,9 +46,10 @@ void main() {
     }
 }
 ```
-위와 같은 프로그램을 구동 중인 상태에서 아래 동작 수행
+### TEST 1
+watcher를 중복으로 설정하는 경우와 세션 이벤트 관련 동작 확인
 1. 연결되어 있는 ZK서버와 연결 중단(`iptables -A INPUT -p tcp --dport 2181 -j DROP`)
-2. `zkCli.sh`를 사용하여 child event 생성
+2. ensemble 내 다른 ZK 서버로 연결이 이동되면, `zkCli.sh`를 사용하여 child event 생성
    1. `create /namsic/abc`
    2. `delete /namsic/abc`
 ### 수행 결과
@@ -59,7 +60,7 @@ void main() {
 watcher_fn_1 type: -1, state: 1
 watcher_fn_2 type: -1, state: 1
 2024-02-15 14:30:24,175:26324(0x7f5e2526c700):ZOO_INFO@check_events@2498: initiated connection to server [127.0.0.1:2182]
-2024-02-15 14:30:24,177:26324(0x7f5e2526c700):ZOO_INFO@check_events@2550: session establishment complete on server [10.33.184.197:40000], sessionId=0x10196768274001d, negotiated timeout=10000 
+2024-02-15 14:30:24,177:26324(0x7f5e2526c700):ZOO_INFO@check_events@2550: session establishment complete on server [127.0.0.1:2182], sessionId=0x10196768274001d, negotiated timeout=10000 
 watcher_fn_1 type: -1, state: 3
 watcher_fn_2 type: -1, state: 3
 watcher_fn_1 type: 4, state: 3
@@ -68,6 +69,29 @@ watcher_fn_2 type: 4, state: 3
 - `zoo_wget_children()`을 총 10회 호출하였으나, watcher_fn은 함수 별 1회만 수행되었음
 - `ZOO_SESSION_EVENT`(type: -1)는 모든 watcher가 수신하며, `ZOO_SESSION_EVENT` 이벤트 수신 후에도 watcher가 해제되지 않음
 - `create /namsic/abc`에 대한 `ZOO_CHILD_EVENT`수신 후 watcher가 해제되어 `delete /namsic/abc` event는 수신하지 못함
+
+### TEST 2
+CONNECTING 상태에서 znode가 변경되는 경우의 동작 확인
+1. 연결되어 있는 ZK서버와 연결 중단(`iptables -A INPUT -p tcp --dport 2181 -j DROP`)
+2. CONNECTING(연결 시도 중) 상태 `zkCli.sh`를 사용하여 child event 생성
+   1. `create /namsic/abc`
+   2. `delete /namsic/abc`
+### 수행 결과
+```
+2024-02-19 11:40:52,385:67299(0x7f8b96220700):ZOO_ERROR@handle_socket_error_msg@2411: Socket [127.0.0.1:2181] zk retcode=-7, errno=110(Connection timed out): connection to 127.0.0.1:2181 timed out (exceeded timeout by 19ms)
+watcher_fn_1 type: -1, state: 1
+watcher_fn_2 type: -1, state: 1
+2024-02-19 11:41:12,405:67299(0x7f8b96220700):ZOO_ERROR@handle_socket_error_msg@2411: Socket [127.0.0.1:2181] zk retcode=-7, errno=110(Connection timed out): connection to 127.0.0.1:2181 timed out (exceeded timeout by 19ms)
+2024-02-19 11:41:12,405:67299(0x7f8b96220700):ZOO_WARN@zookeeper_interest@2318: Delaying connection after exhaustively trying all servers [127.0.0.1:2181]
+2024-02-19 11:41:13,406:67299(0x7f8b96220700):ZOO_WARN@zookeeper_interest@2288: Exceeded deadline by 1021ms
+2024-02-19 11:41:13,407:67299(0x7f8b96220700):ZOO_INFO@check_events@2498: initiated connection to server [127.0.0.1:2181]
+2024-02-19 11:41:13,412:67299(0x7f8b96220700):ZOO_INFO@check_events@2550: session establishment complete on server [127.0.0.1:2181], sessionId=0x10196768274002c, negotiated timeout=60000 
+watcher_fn_1 type: -1, state: 3
+watcher_fn_2 type: -1, state: 3
+watcher_fn_1 type: 4, state: 3
+watcher_fn_2 type: 4, state: 3
+```
+- SESSION_EVENT(CONNECTED) 수신 후에, 연결이 끊긴 사이에 발생했던 CHILD_EVENT가 전달되었음
 
 ## ZooKeeper Documentation
 https://zookeeper.apache.org/doc/current/zookeeperProgrammers.html#ch_zkWatches
